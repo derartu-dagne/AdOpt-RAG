@@ -1,0 +1,30 @@
+```gitignore
+# Python environments
+.venv/
+.venv_clean/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Raw datasets
+data/raw/
+
+# Vector database
+vector_store/
+
+# OS files
+.DS_Store
+Thumbs.db
+```

@@ -1,0 +1,3 @@
+-r requirements.txt
+# Install matching CUDA PyTorch separately from https://pytorch.org/get-started/locally/
+bitsandbytes>=0.45
