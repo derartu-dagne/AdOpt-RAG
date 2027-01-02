@@ -1,6 +1,5 @@
 
 import chromadb
-from sentence_transformers import SentenceTransformer
 
 from app.core.config import get_settings
 
@@ -13,36 +12,38 @@ class ProductRetriever:
         self.collection = None
         self.embedder = None
 
-    def _ready(self):
+    def _load_collection(self):
 
-        if self.collection is None:
+        if self.collection is not None:
+            return
 
-            path = self.cfg.path(self.cfg.chroma_path)
+        path = self.cfg.path(self.cfg.chroma_path)
 
-            if not path.exists():
-                raise RuntimeError(
-                    f"Chroma index missing at {path}. "
-                    "Run scripts/build_index.py first."
-                )
-
-            self.client = chromadb.PersistentClient(
-                path=str(path)
+        if not path.exists():
+            raise RuntimeError(
+                f"Chroma index missing at {path}. "
+                "Run scripts/build_index.py first."
             )
 
-            try:
-                self.collection = self.client.get_collection(
-                    self.cfg.collection_name
-                )
+        self.client = chromadb.PersistentClient(
+            path=str(path)
+        )
 
-            except Exception as exc:
-                raise RuntimeError(
-                    "Product collection missing. "
-                    "Build the index first."
-                ) from exc
+        try:
+            self.collection = self.client.get_collection(
+                self.cfg.collection_name
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                "Product collection missing. Build the index first."
+            ) from exc
+
+    def _load_embedder(self):
 
         if self.embedder is None:
 
             import torch
+            from sentence_transformers import SentenceTransformer
 
             device = (
                 "cuda"
@@ -58,18 +59,20 @@ class ProductRetriever:
 
     def count(self):
 
-        self._ready()
+        self._load_collection()
 
         return self.collection.count()
 
     def search(self, query: str, top_k: int = 5):
 
-        self._ready()
+        self._load_collection()
 
         count = self.collection.count()
 
         if count < 1:
             return []
+
+        self._load_embedder()
 
         top_k = max(1, min(int(top_k), count))
 
@@ -81,11 +84,7 @@ class ProductRetriever:
         result = self.collection.query(
             query_embeddings=[vector],
             n_results=top_k,
-            include=[
-                "metadatas",
-                "distances",
-                "documents"
-            ]
+            include=["metadatas", "distances", "documents"]
         )
 
         rows = []
@@ -109,35 +108,21 @@ class ProductRetriever:
                 rating = 0.0
 
             try:
-                rating_count = int(
-                    meta.get("rating_count", 0) or 0
-                )
+                rating_count = int(meta.get("rating_count", 0) or 0)
             except (ValueError, TypeError):
                 rating_count = 0
 
-            product = {
-                "product_id": str(
-                    meta.get("product_id", "")
-                ),
-                "title": str(
-                    meta.get("title", "")
-                ),
-                "brand": str(
-                    meta.get("brand", "")
-                ),
-                "category": str(
-                    meta.get("category", "")
-                ),
+            rows.append({
+                "product_id": str(meta.get("product_id", "")),
+                "title": str(meta.get("title", "")),
+                "brand": str(meta.get("brand", "")),
+                "category": str(meta.get("category", "")),
                 "price": price,
                 "rating": rating,
                 "rating_count": rating_count,
-                "image_url": str(
-                    meta.get("image_url", "")
-                ),
+                "image_url": str(meta.get("image_url", "")),
                 "distance": float(distance),
                 "product_text": doc or ""
-            }
-
-            rows.append(product)
+            })
 
         return rows
